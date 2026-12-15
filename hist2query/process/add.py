@@ -2,7 +2,8 @@ from typing import Union
 import tempfile
 import gc
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import traceback
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from pathlib import Path
 import faiss
 import numpy as np
@@ -41,15 +42,29 @@ def add_to_index(repo_hf: str="W8Yi/tcga-wsi-uni2h-features",
 
     embedding_index = 0
     writer = None
+    max_on_disk = workers
     with tempfile.TemporaryDirectory() as tmpdir:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(download_hf_file, path, repo_hf, tmpdir,
-                                   hf_token) for path in sampled]
-            for future in as_completed(futures):
-                try:
-                    result = future.result()
-                    dl_path, local_path = None, None
-                    if result is not None:
+            todo = iter(sampled)
+            pending = set()
+
+            def top_up():
+                while len(pending) < max_on_disk:
+                    path = next(todo, None)
+                    if path is None:
+                        return
+                    pending.add(pool.submit(download_hf_file, path, repo_hf, tmpdir, hf_token))
+
+            top_up()
+            while pending:
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    pending.discard(future)
+                    local_path = None
+                    try:
+                        result = future.result()
+                        if result is None:
+                            continue
                         dl_path, local_path = result
                         sam_name, project_name = str(dl_path).split("/features/")[1], str(dl_path).split("/features/")[0]
                         result = process_tcga_slide(local_path, sam_name, project_name, patches_per_slide, False)
@@ -85,11 +100,11 @@ def add_to_index(repo_hf: str="W8Yi/tcga-wsi-uni2h-features",
                         embedding_index += len(ids)
                         del result, embeddings, ids, df, metadata_out
                         gc.collect()
-                except (OSError, KeyError, TypeError): pass
-                finally:
-                    if local_path is not None and os.path.exists(local_path) and remove_after_processing:
-                        os.remove(local_path)
-    
+                    except Exception:
+                        traceback.print_exc()
+                    finally:
+                        if remove_after_processing and local_path and os.path.exists(local_path):
+                            os.remove(local_path)
+                top_up()
     if writer is not None: writer.close()
-    
     faiss.write_index(index, output_index)

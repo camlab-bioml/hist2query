@@ -1,11 +1,12 @@
 from typing import Union
 import gc
 import os
+import traceback
 from pathlib import Path
 import numpy as np
 import faiss
 import tempfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from hist2query.process.download import (
     process_tcga_slide,
     get_hf_projects,
@@ -36,27 +37,43 @@ def train_index(
 
     sampled = subsample_slides_by_project(projects_keep, slide_prop, min_slides_project, max_slides_project)
 
+    max_on_disk = workers
+    train_embeddings = []
     with tempfile.TemporaryDirectory() as tmpdir:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(download_hf_file, path, repo_hf, tmpdir,
-                                   hf_token) for path in sampled]
-            train_embeddings = []
-            for future in as_completed(futures):
-                try:
-                    result = future.result()
-                    dl_path, local_path = None, None
-                    if result is not None:
+            todo = iter(sampled)
+            pending = set()
+
+            def top_up():
+                while len(pending) < max_on_disk:
+                    path = next(todo, None)
+                    if path is None:
+                        return
+                    pending.add(pool.submit(download_hf_file, path, repo_hf, tmpdir, hf_token))
+
+            top_up()
+            while pending:
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    pending.discard(future)
+                    local_path = None
+                    try:
+                        result = future.result()
+                        if result is None:
+                            continue
                         dl_path, local_path = result
                         sam_name, project_name = str(dl_path).split("/features/")[1], str(dl_path).split("/features/")[0]
                         result = process_tcga_slide(local_path, sam_name, project_name, patches_per_slide, True)
                         train_embeddings.append(result)
                         del result
                         gc.collect()
-                except (OSError, KeyError, TypeError, ValueError): pass
-                finally:
-                    if local_path is not None and os.path.exists(local_path) and remove_after_processing:
-                        os.remove(local_path)
-    
+                    except Exception:
+                        traceback.print_exc()
+                    finally:
+                        if remove_after_processing and local_path and os.path.exists(local_path):
+                            os.remove(local_path)
+                top_up()
+
     train_embeddings = np.concatenate(train_embeddings)
     faiss.normalize_L2(train_embeddings)
     quantizer = faiss.IndexFlatIP(train_embeddings.shape[1])

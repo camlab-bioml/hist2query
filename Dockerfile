@@ -41,6 +41,8 @@ RUN python3.11 -m pip install \
 
 RUN python3.11 -m pip install transformers==4.51.0 accelerate==1.2.1
 
+RUN python3.11 -m pip uninstall -y kernels
+
 RUN python3.11 -m pip install flash-attn==2.7.4.post1 \
     --no-build-isolation
 

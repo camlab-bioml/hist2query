@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-09
+
+### Fixed
+
+- Remove `kernels` via pip in Dockerfile to avoid `huggingface-hub` error
+- Edit `argparse` descriptions for adding
+
+### Changed
+
+- improved handling of concurrent thread pools with `train` and `add`
+
 ## [0.3.2] - 2026-11-11
 
 ### Changed
