@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+### Changed
+
+- Expose `nprobe` as an integer value for the search POST
+to control the depth of FAISS searches
+
 ## [0.3.3] - 2026-12-09
 
 ### Fixed
