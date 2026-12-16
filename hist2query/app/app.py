@@ -102,7 +102,8 @@ def create_app(model_loader: Callable[[], Tuple[
             app.state.uni2_cache[cache_key] = embedding
             del batch
 
-        scores, indices = app.state.index.search(embedding, params.k)
+        scores, indices = app.state.index.search(embedding, params.k,
+                            params=faiss.SearchParametersIVF(nprobe=int(params.nprobe)))
 
         del tile_rgb, embedding
 

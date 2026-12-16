@@ -24,14 +24,16 @@ class TCGAUNI2QueryRequestParams(BaseModel):
     # set the default query parameters
     k: Optional[int] = 100
     url: Optional[bool] = True
+    nprobe: Optional[int] = 1
 
     @classmethod
     def as_form(
         cls,
         k: Optional[int] = Form(100),
-        url: Optional[bool] = Form(True)):
+        url: Optional[bool] = Form(True),
+        nprobe: Optional[int] = Form(1)):
 
-        return cls(k=k, url=url)
+        return cls(k=k, url=url, nprobe=nprobe)
 
 class Prism2ChatRequestParams(BaseModel):
     # set the default query parameters
@@ -46,7 +48,7 @@ class Prism2ChatRequestParams(BaseModel):
         question: Optional[str] = Form("Write a report."),
         max_token_response: Optional[int] = Form(250),
         raw_scores_binary: Optional[bool]=Form(False),
-        binary_threshold_for_yes: Optional[float] = Form(0.5),):
+        binary_threshold_for_yes: Optional[float] = Form(0.5)):
 
         return cls(question=question,
                    max_token_response=max_token_response,

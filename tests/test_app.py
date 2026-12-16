@@ -54,7 +54,7 @@ def test_tcga_uni_search_post(client_no_prism2):
         size=(224, 224, 3), dtype=np.uint8))
 
     response = client_no_prism2.post("/search",
-                data={"k": "10", "url": True},
+                data={"k": "10", "url": True, "nprobe": 1},
                 files={"patch": ("patch.npz", payload,
                     "application/octet-stream")})
 
